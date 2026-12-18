@@ -98,6 +98,9 @@ export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime
 ccache -z >/dev/null
 export CC=cached-clang
 export CXX=cached-clang++
+# The Intel components pass xx-clang's CMake defines, which name the compiler
+# explicitly and override CC/CXX, so ccache comes in as a CMake launcher there.
+HB_CMAKE_LAUNCHER="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
 
 # Rust compiles go through sccache (also a BuildKit cache mount).
 export RUSTC_WRAPPER=sccache
@@ -262,7 +265,9 @@ else
     # Install cargo-c
     apk --no-cache add \
         openssl-dev
-    CC=clang CXX=clang++ cargo install cargo-c
+    # Fixed target dir: cargo install otherwise builds in a random temp dir,
+    # whose path ends up in sccache's cache keys.
+    CC=clang CXX=clang++ CARGO_TARGET_DIR=/tmp/cargo-c-target cargo install cargo-c
 fi
 
 #
@@ -395,6 +400,7 @@ if [ "$(xx-info arch)" = "amd64" ]; then
         mkdir /tmp/intel-media-driver/build && \
         cd /tmp/intel-media-driver/build && cmake -G Ninja \
             $(xx-clang --print-cmake-defines) \
+            $HB_CMAKE_LAUNCHER \
             -DCMAKE_FIND_ROOT_PATH=$(xx-info sysroot) \
             -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
             -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
@@ -435,6 +441,7 @@ if [ "$(xx-info arch)" = "amd64" ]; then
         mkdir /tmp/MediaSDK/build && \
         cd /tmp/MediaSDK/build && cmake \
             $(xx-clang --print-cmake-defines) \
+            $HB_CMAKE_LAUNCHER \
             -DCMAKE_FIND_ROOT_PATH=$(xx-info sysroot) \
             -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
             -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
@@ -466,6 +473,7 @@ if [ "$(xx-info arch)" = "amd64" ]; then
         mkdir /tmp/oneVPL-intel-gpu/build && \
         cd /tmp/oneVPL-intel-gpu/build && cmake -G Ninja \
             $(xx-clang --print-cmake-defines) \
+            $HB_CMAKE_LAUNCHER \
             -DCMAKE_FIND_ROOT_PATH=$(xx-info sysroot) \
             -DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY \
             -DCMAKE_FIND_ROOT_PATH_MODE_INCLUDE=ONLY \
