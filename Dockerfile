@@ -89,6 +89,9 @@ ARG DOCKER_IMAGE_VERSION
 WORKDIR /tmp
 
 # Pick up Alpine security fixes released since the baseimage was built.
+# Pass a new APK_REFRESH value (a date, say) to force this step to run again
+# while the HandBrake compile above stays cached.
+ARG APK_REFRESH=
 RUN apk upgrade --no-cache
 
 # Install dependencies.

@@ -95,6 +95,7 @@ export CCACHE_BASEDIR=/tmp        # sources are unpacked under /tmp
 export CCACHE_NOHASHDIR=1
 export CCACHE_COMPILERCHECK="%compiler% --version"
 export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime
+export CCACHE_NOCOMPRESS=1     # the cache sits on a filesystem that compresses already
 ccache -z >/dev/null
 export CC=cached-clang
 export CXX=cached-clang++
@@ -106,6 +107,7 @@ HB_CMAKE_LAUNCHER="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNC
 export RUSTC_WRAPPER=sccache
 export SCCACHE_DIR=/root/.cache/sccache
 export SCCACHE_CACHE_SIZE=5G
+export SCCACHE_CACHE_ZSTD_LEVEL=1   # sccache cannot turn compression off; use its lowest level
 
 # CMake 4 (Alpine 3.25) refuses projects declaring compatibility below 3.5.
 export CMAKE_POLICY_VERSION_MINIMUM=3.5
