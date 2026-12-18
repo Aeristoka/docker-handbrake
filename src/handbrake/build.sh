@@ -66,14 +66,44 @@
 set -e # Exit immediately if a command exits with a non-zero status.
 set -u # Treat unset variables as an error.
 
+# Timestamped copy of the whole build output (BuildKit clips step logs at 2 MiB).
+if [ -d /root/.cache/hb-logs ]; then
+    exec > >(awk '{ print systime(), $0; fflush() }' | tee /root/.cache/hb-logs/build-${HB_MARCH:-generic}.log) 2>&1
+fi
+
 # Set same default compilation flags as abuild.
 export CFLAGS="-fomit-frame-pointer"
+if [ -n "${HB_MARCH:-}" ]; then
+    CFLAGS="$CFLAGS -march=$HB_MARCH"
+fi
 export CXXFLAGS="$CFLAGS"
 export CPPFLAGS="$CFLAGS"
-export LDFLAGS="-Wl,--strip-all -Wl,--as-needed"
+# mold: much faster linker than ld.bfd/lld.
+export LDFLAGS="-Wl,--strip-all -Wl,--as-needed -fuse-ld=mold"
 
-export CC=xx-clang
-export CXX=xx-clang++
+# Compile through ccache (cache dir is a BuildKit cache mount, see Dockerfile).
+# Wrapper scripts rather than CC="ccache xx-clang": some of the build systems
+# here do not accept a compiler command containing a space. Names avoid "cc":
+# HandBrake derives CXX from CC by replacing "cc" with "c++".
+apk --no-cache add ccache sccache mold
+printf '#!/bin/sh\nexec ccache xx-clang "$@"\n' > /usr/local/bin/cached-clang
+printf '#!/bin/sh\nexec ccache xx-clang++ "$@"\n' > /usr/local/bin/cached-clang++
+chmod +x /usr/local/bin/cached-clang /usr/local/bin/cached-clang++
+export CCACHE_DIR=/root/.cache/ccache
+export CCACHE_MAXSIZE=10G
+export CCACHE_BASEDIR=/tmp        # sources are unpacked under /tmp
+export CCACHE_NOHASHDIR=1
+export CCACHE_COMPILERCHECK="%compiler% --version"
+export CCACHE_SLOPPINESS=time_macros,include_file_mtime,include_file_ctime
+ccache -z >/dev/null
+export CC=cached-clang
+export CXX=cached-clang++
+
+# Rust compiles go through sccache (also a BuildKit cache mount).
+export RUSTC_WRAPPER=sccache
+export SCCACHE_DIR=/root/.cache/sccache
+export SCCACHE_CACHE_SIZE=5G
+
 # CMake 4 (Alpine 3.25) refuses projects declaring compatibility below 3.5.
 export CMAKE_POLICY_VERSION_MINIMUM=3.5
 
@@ -227,7 +257,7 @@ else
     #       with `RUSTFLAGS="-C target-feature=-crt-static"` to avoid crash
     #       during GTK initialization.
     #       See https://github.com/qarmin/czkawka/issues/416.
-    export RUSTFLAGS="-C target-feature=-crt-static"
+    export RUSTFLAGS="-C target-feature=-crt-static -C link-arg=-fuse-ld=mold${HB_MARCH:+ -C target-cpu=$HB_MARCH}"
 
     # Install cargo-c
     apk --no-cache add \
@@ -510,6 +540,11 @@ log "Configuring HandBrake..."
 
 log "Compiling HandBrake..."
 make -C /tmp/handbrake/build -j$(nproc)
+log "ccache statistics:"
+ccache -s
+log "sccache statistics:"
+sccache --show-stats
+sccache --stop-server >/dev/null 2>&1 || true
 
 log "Installing HandBrake..."
 make DESTDIR=/tmp/handbrake-install -C /tmp/handbrake/build -j1 install

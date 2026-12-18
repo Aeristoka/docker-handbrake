@@ -45,9 +45,18 @@ ARG GMMLIB_URL
 ARG INTEL_MEDIA_DRIVER_URL
 ARG INTEL_MEDIA_SDK_URL
 ARG INTEL_ONEVPL_GPU_RUNTIME_URL
+# Optional CPU baseline for the compiled code, e.g. x86-64-v3 (empty: compiler default).
+ARG HB_MARCH=
+# Change to force this stage to rerun while keeping its cache mounts
+# (--no-cache / --no-cache-filter also discard cache mounts).
+ARG HB_REBUILD=
 COPY --from=xx / /
 COPY src/handbrake /build
-RUN /build/build.sh \
+# Compiler cache kept between builds (BuildKit cache mount), to speed up rebuilds.
+RUN --mount=type=cache,id=handbrake-ccache,target=/root/.cache/ccache \
+    --mount=type=cache,id=handbrake-sccache,target=/root/.cache/sccache \
+    --mount=type=cache,id=handbrake-logs,target=/root/.cache/hb-logs \
+    /build/build.sh \
     "$HANDBRAKE_VERSION" \
     "$HANDBRAKE_URL" \
     "$HANDBRAKE_DEBUG_MODE" \
